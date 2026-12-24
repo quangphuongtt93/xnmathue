@@ -1,0 +1,1356 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Quản Lý Nội Kiểm Xét Nghiệm (IQC Manager)</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Phosphor Icons -->
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- ExcelJS for true XLSX export with embedded chart image -->
+    <script src="https://cdn.jsdelivr.net/npm/exceljs@4.3.0/dist/exceljs.min.js"></script>
+    <style>
+        body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+        .tab-active { background: #0f766e; color: #ffffff; box-shadow: 0 2px 6px rgba(15, 118, 110, 0.25); }
+        @media print {
+            .no-print { display: none !important; }
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen">
+
+    <!-- MÀN HÌNH ĐĂNG NHẬP -->
+    <div id="loginOverlay" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-md p-8">
+            <div class="text-center mb-6">
+                <div class="w-16 h-16 bg-teal-50 text-teal-600 rounded-2xl flex items-center justify-center mx-auto mb-3 border border-teal-100">
+                    <i class="ph ph-flask text-3xl"></i>
+                </div>
+                <h1 class="text-2xl font-bold text-slate-800">IQC Manager</h1>
+                <p class="text-sm text-slate-500 mt-1">Hệ thống Quản lý Nội kiểm Xét nghiệm</p>
+            </div>
+            <form onsubmit="handleLogin(event)" class="space-y-4">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Tên đăng nhập</label>
+                    <input type="text" id="loginUser" required placeholder="Nhập tên đăng nhập..." class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/40">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Mật khẩu</label>
+                    <input type="password" id="loginPass" required placeholder="Nhập mật khẩu..." class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/40">
+                </div>
+                <div id="loginError" class="hidden text-xs text-rose-600 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2"></div>
+                <button type="submit" class="w-full bg-teal-600 hover:bg-teal-500 text-white font-semibold py-2.5 rounded-xl shadow-md transition flex items-center justify-center gap-2">
+                    <i class="ph ph-sign-in text-lg"></i> Đăng nhập
+                </button>
+            </form>
+            <div class="mt-5 text-center text-[11px] text-slate-400">
+                Mặc định: <span class="font-semibold text-slate-600">admin</span> / <span class="font-semibold text-slate-600">iqc2026</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- TOAST NOTIFICATION -->
+    <div id="toast" class="fixed bottom-5 right-5 z-50 hidden transition-all duration-300">
+        <div id="toastInner" class="flex items-center gap-2.5 px-4 py-3 rounded-2xl shadow-lg text-sm font-medium bg-slate-800 text-white">
+            <i id="toastIcon" class="ph ph-check-circle text-lg"></i>
+            <span id="toastMsg">Thông báo</span>
+        </div>
+    </div>
+
+    <!-- HEADER -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30 no-print">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-teal-600 text-white flex items-center justify-center shadow-sm">
+                    <i class="ph ph-flask text-2xl"></i>
+                </div>
+                <div>
+                    <h1 class="text-base sm:text-lg font-bold text-slate-800 leading-tight">Quản Lý Nội Kiểm Xét Nghiệm (IQC)</h1>
+                    <div class="flex items-center gap-2 text-xs text-slate-500">
+                        <span>Thiết bị:</span>
+                        <select id="globalMachineSelect" onchange="changeMachine()" class="bg-slate-100 border border-slate-200 rounded-lg px-2 py-0.5 font-semibold text-teal-700 focus:outline-none"></select>
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+                <button onclick="copyShareLink()" class="bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition" title="Sao chép đường link">
+                    <i class="ph ph-link"></i> Sao chép link
+                </button>
+                <button onclick="backupJSON()" class="bg-teal-50 hover:bg-teal-100 text-teal-700 border border-teal-200 px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition">
+                    <i class="ph ph-download-simple"></i> Sao lưu
+                </button>
+                <label class="bg-cyan-50 hover:bg-cyan-100 text-cyan-700 border border-cyan-200 px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer">
+                    <i class="ph ph-upload-simple"></i> Nạp JSON
+                    <input type="file" accept=".json" onchange="restoreJSON(event)" class="hidden">
+                </label>
+                <button onclick="handleLogout()" class="bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition">
+                    <i class="ph ph-sign-out"></i> Đăng xuất
+                </button>
+            </div>
+        </div>
+
+        <!-- NAVIGATION TABS -->
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 pb-2.5 flex gap-2 overflow-x-auto">
+            <button onclick="switchTab('dashboard')" id="tab-dashboard" class="tab-btn tab-active px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-1.5 whitespace-nowrap transition">
+                <i class="ph ph-chart-line-up text-base"></i> Tổng quan & Biểu đồ
+            </button>
+            <button onclick="switchTab('entry')" id="tab-entry" class="tab-btn bg-slate-100 text-slate-600 hover:bg-slate-200 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-1.5 whitespace-nowrap transition">
+                <i class="ph ph-plus-circle text-base"></i> Nhập kết quả QC
+            </button>
+            <button onclick="switchTab('capa')" id="tab-capa" class="tab-btn bg-slate-100 text-slate-600 hover:bg-slate-200 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-1.5 whitespace-nowrap transition">
+                <i class="ph ph-warning-circle text-base"></i> Nguyên nhân và khắc phục
+            </button>
+            <button onclick="switchTab('config')" id="tab-config" class="tab-btn bg-slate-100 text-slate-600 hover:bg-slate-200 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-1.5 whitespace-nowrap transition">
+                <i class="ph ph-gear text-base"></i> Cấu hình
+            </button>
+        </div>
+    </header>
+
+    <!-- MAIN CONTENT -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+
+        <!-- TAB 1: TỔNG QUAN & BIỂU ĐỒ -->
+        <section id="view-dashboard" class="space-y-6">
+            <!-- Thống kê nhanh -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 flex items-center gap-4">
+                    <div class="w-12 h-12 rounded-xl bg-teal-50 text-teal-600 flex items-center justify-center"><i class="ph ph-list-checks text-2xl"></i></div>
+                    <div>
+                        <div class="text-xs text-slate-500 font-medium">Tổng lượt chạy QC</div>
+                        <div id="statTotal" class="text-2xl font-bold text-slate-800">0</div>
+                    </div>
+                </div>
+                <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 flex items-center gap-4">
+                    <div class="w-12 h-12 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center"><i class="ph ph-check-circle text-2xl"></i></div>
+                    <div>
+                        <div class="text-xs text-slate-500 font-medium">Đạt yêu cầu</div>
+                        <div id="statPass" class="text-2xl font-bold text-emerald-600">0</div>
+                    </div>
+                </div>
+                <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 flex items-center gap-4">
+                    <div class="w-12 h-12 rounded-xl bg-amber-50 text-amber-500 flex items-center justify-center"><i class="ph ph-warning text-2xl"></i></div>
+                    <div>
+                        <div class="text-xs text-slate-500 font-medium">Cảnh báo (1-2s)</div>
+                        <div id="statWarn" class="text-2xl font-bold text-amber-500">0</div>
+                    </div>
+                </div>
+                <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 flex items-center gap-4">
+                    <div class="w-12 h-12 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center"><i class="ph ph-x-circle text-2xl"></i></div>
+                    <div>
+                        <div class="text-xs text-slate-500 font-medium">Vi phạm Westgard</div>
+                        <div id="statFail" class="text-2xl font-bold text-rose-600">0</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- BIỂU ĐỒ LEVEY-JENNINGS -->
+            <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200">
+                <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 mb-4">
+                    <div>
+                        <h2 class="text-base font-bold text-slate-800 flex items-center gap-2">
+                            <i class="ph ph-chart-line text-teal-600 text-xl"></i> Biểu đồ Levey-Jennings (L-J)
+                        </h2>
+                        <p class="text-xs text-slate-500">Theo dõi độ lệch chuẩn (Z-score) của từng chỉ số xét nghiệm theo thời gian</p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <select id="chartTestSelect" onchange="renderChart()" class="bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 text-sm font-semibold text-slate-700 focus:outline-none"></select>
+                        <input type="date" id="chartFromDate" onchange="renderChart()" class="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs focus:outline-none" title="Từ ngày">
+                        <span class="text-slate-400 text-xs">-</span>
+                        <input type="date" id="chartToDate" onchange="renderChart()" class="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs focus:outline-none" title="Đến ngày">
+                        <button onclick="clearChartDates()" class="bg-slate-100 hover:bg-slate-200 text-slate-600 px-2.5 py-1.5 rounded-xl text-xs font-medium" title="Xóa lọc ngày"><i class="ph ph-x"></i></button>
+                        <button onclick="exportChartPNG()" class="bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 shadow-sm transition">
+                            <i class="ph ph-file-xls text-base"></i> Xuất biểu đồ (Excel)
+                        </button>
+                        <button onclick="printChart()" class="bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition">
+                            <i class="ph ph-printer text-teal-600 text-base"></i> In biểu đồ
+                        </button>
+                    </div>
+                </div>
+                <div id="chartInfo" class="text-xs text-slate-500 bg-slate-50 border border-slate-100 rounded-xl px-3 py-2 mb-3 flex flex-wrap gap-4"></div>
+                <div class="relative h-72 w-full">
+                    <canvas id="ljChart"></canvas>
+                </div>
+            </div>
+
+            <!-- BẢNG KẾT QUẢ NỘI KIỂM -->
+            <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200">
+                <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-3 mb-4">
+                    <h2 class="text-base font-bold text-slate-800 flex items-center gap-2">
+                        <i class="ph ph-table text-teal-600 text-xl"></i> Bảng Kết Quả Nội Kiểm
+                    </h2>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <input type="text" id="tableSearch" oninput="renderTable()" placeholder="Tìm chỉ số, người chạy, lô..." class="bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/30 w-48">
+                        <select id="tableStatusFilter" onchange="renderTable()" class="bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 text-xs sm:text-sm focus:outline-none">
+                            <option value="all">Tất cả</option>
+                            <option value="pass">Đạt</option>
+                            <option value="warn">Cảnh báo (1-2s)</option>
+                            <option value="fail">Vi phạm Westgard</option>
+                        </select>
+                        <input type="date" id="tableFromDate" onchange="renderTable()" class="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs focus:outline-none" title="Từ ngày">
+                        <span class="text-slate-400 text-xs">-</span>
+                        <input type="date" id="tableToDate" onchange="renderTable()" class="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs focus:outline-none" title="Đến ngày">
+                        <button onclick="clearTableDates()" class="bg-slate-100 hover:bg-slate-200 text-slate-600 px-2.5 py-1.5 rounded-xl text-xs font-medium" title="Xóa lọc ngày"><i class="ph ph-x"></i></button>
+                        <button onclick="exportResultsExcel()" class="bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 px-3 py-1.5 rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition">
+                            <i class="ph ph-file-xls text-emerald-600 text-base"></i> Xuất file
+                        </button>
+                        <button onclick="printResults()" class="bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 px-3 py-1.5 rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition">
+                            <i class="ph ph-printer text-teal-600 text-base"></i> In kết quả
+                        </button>
+                    </div>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse text-xs sm:text-sm">
+                        <thead>
+                            <tr class="bg-slate-50 text-slate-500 uppercase text-[11px] border-b border-slate-200">
+                                <th class="py-3 px-3">Ngày / Giờ</th>
+                                <th class="py-3 px-2 text-center">Lượt</th>
+                                <th class="py-3 px-3">Chỉ số</th>
+                                <th class="py-3 px-3">Lô (LOT)</th>
+                                <th class="py-3 px-3 text-right">Kết quả</th>
+                                <th class="py-3 px-3 text-center">Mean ± SD</th>
+                                <th class="py-3 px-3 text-center">Z-Score</th>
+                                <th class="py-3 px-3 text-center">Đánh giá</th>
+                                <th class="py-3 px-3">Người thực hiện</th>
+                                <th class="py-3 px-3 text-center">Sửa / Xóa</th>
+                            </tr>
+                        </thead>
+                        <tbody id="resultsTableBody" class="divide-y divide-slate-100"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 2: NHẬP KẾT QUẢ QC -->
+        <section id="view-entry" class="hidden">
+            <div class="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 max-w-3xl mx-auto">
+                <h2 class="text-lg font-bold text-slate-800 mb-1 flex items-center gap-2">
+                    <i class="ph ph-plus-circle text-teal-600 text-xl"></i> Nhập kết quả nội kiểm (QC)
+                </h2>
+                <p class="text-xs text-slate-500 mb-5">Hệ thống tự động tính Z-Score và đánh giá quy tắc Westgard ngay khi lưu.</p>
+                <form onsubmit="submitQCResult(event)" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Ngày chạy</label>
+                        <input type="date" id="entryDate" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/40">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Giờ chạy</label>
+                        <input type="time" id="entryTime" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/40">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Mã chỉ số (ID)</label>
+                        <input type="text" id="entryTest" list="testConfigList" onchange="autoFillConfigForEntry()" required placeholder="VD: GLU-N, CRE-H..." class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/40">
+                        <datalist id="testConfigList"></datalist>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Số Lô (LOT)</label>
+                        <input type="text" id="entryLot" required placeholder="VD: 2630201" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/40">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Mean (Đích)</label>
+                        <input type="number" step="any" id="entryMean" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/40">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">SD (Độ lệch chuẩn)</label>
+                        <input type="number" step="any" id="entrySD" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/40">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Kết quả đo được</label>
+                        <input type="number" step="any" id="entryValue" required placeholder="Nhập giá trị QC..." class="w-full bg-teal-50/40 border border-teal-300 rounded-xl px-3 py-2 text-sm font-bold text-teal-900 focus:outline-none focus:ring-2 focus:ring-teal-500/40">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Người thực hiện</label>
+                        <input type="text" id="entryOperator" list="staffDataList" required placeholder="Chọn hoặc nhập tên..." class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/40">
+                        <datalist id="staffDataList"></datalist>
+                    </div>
+                    <div class="sm:col-span-2 pt-2">
+                        <button type="submit" class="w-full bg-teal-600 hover:bg-teal-500 text-white font-semibold py-2.5 rounded-xl shadow-md transition flex items-center justify-center gap-2">
+                            <i class="ph ph-floppy-disk text-lg"></i> Lưu kết quả QC
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </section>
+
+        <!-- TAB 3: NGUYÊN NHÂN VÀ KHẮC PHỤC -->
+        <section id="view-capa" class="hidden space-y-4">
+            <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+                    <div>
+                        <h2 class="text-base font-bold text-slate-800 flex items-center gap-2">
+                            <i class="ph ph-warning-circle text-rose-600 text-xl"></i> Nguyên nhân và khắc phục (CAPA)
+                        </h2>
+                        <p class="text-xs text-slate-500">Tự động liệt kê các lượt QC cảnh báo (1-2s) hoặc vi phạm Westgard của thiết bị đang chọn.</p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button onclick="exportCapaExcel()" class="bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 px-3 py-1.5 rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition">
+                            <i class="ph ph-file-xls text-emerald-600 text-base"></i> Xuất Excel
+                        </button>
+                        <button onclick="printCapa()" class="bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 px-3 py-1.5 rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition">
+                            <i class="ph ph-printer text-teal-600 text-base"></i> In báo cáo
+                        </button>
+                    </div>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse text-xs">
+                        <thead>
+                            <tr class="bg-slate-50 text-slate-500 uppercase text-[11px] border-b border-slate-200">
+                                <th class="py-3 px-3">Ngày / Giờ</th>
+                                <th class="py-3 px-3">Chỉ số / Lô</th>
+                                <th class="py-3 px-3 text-center">Kết quả (Z)</th>
+                                <th class="py-3 px-3 text-center">Lỗi</th>
+                                <th class="py-3 px-3 min-w-[200px]">Nguyên nhân</th>
+                                <th class="py-3 px-3 min-w-[200px]">Hành động khắc phục</th>
+                                <th class="py-3 px-3 min-w-[160px]">Nhân viên QLCL</th>
+                            </tr>
+                        </thead>
+                        <tbody id="capaTableBody" class="divide-y divide-slate-100"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 4: CẤU HÌNH -->
+        <section id="view-config" class="hidden space-y-6">
+            <!-- Đồng bộ Cloud (Google Sheets) -->
+            <div class="bg-white rounded-2xl p-5 shadow-sm border border-teal-200/80 bg-gradient-to-r from-teal-50/40 to-white">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-1">
+                    <h2 class="text-base font-bold text-slate-800 flex items-center gap-2">
+                        <i class="ph ph-cloud-arrow-up text-teal-600 text-xl"></i> Đồng bộ Cloud (Google Sheets)
+                    </h2>
+                    <span id="cloudStatusBadge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600 border border-slate-200 w-fit">
+                        <i class="ph ph-cloud-slash"></i> Chưa kết nối
+                    </span>
+                </div>
+                <p class="text-xs text-slate-500 mb-3">Dán <b>URL ứng dụng web (Web App URL)</b> từ Google Apps Script để tự động lưu & tải dữ liệu hai chiều, không bao giờ bị mất trên Google Sites.</p>
+                <div class="flex flex-col md:flex-row gap-2">
+                    <input type="url" id="cloudSyncUrl" placeholder="https://script.google.com/macros/s/.../exec" class="flex-1 bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/40">
+                    <div class="flex flex-wrap gap-2">
+                        <button type="button" onclick="saveCloudSyncUrl()" class="bg-teal-600 hover:bg-teal-500 text-white px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold shadow-sm flex items-center gap-1.5 transition">
+                            <i class="ph ph-link text-base"></i> Lưu kết nối
+                        </button>
+                        <button type="button" onclick="pushToGoogleSheets(false)" class="bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium flex items-center gap-1.5 transition">
+                            <i class="ph ph-upload-simple text-emerald-600 text-base"></i> Đẩy lên
+                        </button>
+                        <button type="button" onclick="pullFromGoogleSheets(false)" class="bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium flex items-center gap-1.5 transition">
+                            <i class="ph ph-download-simple text-cyan-600 text-base"></i> Tải về
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Cài đặt thiết bị -->
+            <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200">
+                <h2 class="text-base font-bold text-slate-800 mb-1 flex items-center gap-2">
+                    <i class="ph ph-desktop text-teal-600 text-xl"></i> Cài đặt danh sách thiết bị
+                </h2>
+                <div class="flex gap-2 mt-3 mb-3">
+                    <input type="text" id="newMachineInput" placeholder="Tên máy xét nghiệm mới (VD: AU480, Cobas c311...)" class="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none">
+                    <button onclick="addMachine()" class="bg-teal-600 hover:bg-teal-500 text-white px-4 py-2 rounded-xl text-sm font-semibold flex items-center gap-1.5">
+                        <i class="ph ph-plus"></i> Thêm máy
+                    </button>
+                </div>
+                <div id="machineTags" class="flex flex-wrap gap-2"></div>
+            </div>
+
+            <!-- Cài đặt nhân sự -->
+            <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200">
+                <h2 class="text-base font-bold text-slate-800 mb-1 flex items-center gap-2">
+                    <i class="ph ph-users text-teal-600 text-xl"></i> Cài đặt danh sách nhân sự
+                </h2>
+                <p class="text-xs text-slate-500 mb-3">Danh sách này sẽ tự động gợi ý khi nhập Người thực hiện và Nhân viên QLCL.</p>
+                <div class="flex gap-2 mb-3">
+                    <input type="text" id="newStaffInput" placeholder="Nhập họ tên nhân sự..." class="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none">
+                    <button onclick="addStaff()" class="bg-teal-600 hover:bg-teal-500 text-white px-4 py-2 rounded-xl text-sm font-semibold flex items-center gap-1.5">
+                        <i class="ph ph-user-plus"></i> Thêm nhân sự
+                    </button>
+                </div>
+                <div id="staffTags" class="flex flex-wrap gap-2"></div>
+            </div>
+
+            <!-- Cài đặt thông số chỉ số -->
+            <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200">
+                <h2 class="text-base font-bold text-slate-800 mb-1 flex items-center gap-2">
+                    <i class="ph ph-sliders text-teal-600 text-xl"></i> Cài đặt thông số chỉ số
+                </h2>
+                <p class="text-xs text-slate-500 mb-3">Thêm mới hoặc cập nhật mã chỉ số, số lô, Mean và SD cho thiết bị đang chọn.</p>
+                <div class="grid grid-cols-1 sm:grid-cols-5 gap-2 mb-4">
+                    <input type="text" id="cfgId" placeholder="Mã chỉ số (VD: CRE-H)" class="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm">
+                    <input type="text" id="cfgLot" placeholder="Số Lô (LOT)" class="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm">
+                    <input type="number" step="any" id="cfgMean" placeholder="Mean (Đích)" class="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm">
+                    <input type="number" step="any" id="cfgSD" placeholder="SD (Độ lệch)" class="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm">
+                    <button onclick="saveTestConfig()" class="bg-teal-600 hover:bg-teal-500 text-white px-4 py-2 rounded-xl text-sm font-semibold flex items-center justify-center gap-1.5">
+                        <i class="ph ph-floppy-disk"></i> Lưu cấu hình
+                    </button>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse text-xs sm:text-sm">
+                        <thead>
+                            <tr class="bg-slate-50 text-slate-500 uppercase text-[11px] border-b border-slate-200">
+                                <th class="py-2.5 px-3">Mã chỉ số</th>
+                                <th class="py-2.5 px-3">Số Lô (LOT)</th>
+                                <th class="py-2.5 px-3 text-right">Mean</th>
+                                <th class="py-2.5 px-3 text-right">SD</th>
+                                <th class="py-2.5 px-3 text-right">CV (%)</th>
+                                <th class="py-2.5 px-3 text-center">Khoảng ±2SD</th>
+                                <th class="py-2.5 px-3 text-center">Sửa / Xóa</th>
+                            </tr>
+                        </thead>
+                        <tbody id="configTableBody" class="divide-y divide-slate-100"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Quản lý đăng nhập -->
+            <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200">
+                <h2 class="text-base font-bold text-slate-800 mb-1 flex items-center gap-2">
+                    <i class="ph ph-shield-check text-teal-600 text-xl"></i> Quản lý đăng nhập
+                </h2>
+                <p class="text-xs text-slate-500 mb-3">Đổi tên đăng nhập và mật khẩu cho các tài khoản sử dụng ứng dụng.</p>
+                <div id="accountList" class="flex flex-wrap gap-2 mb-3"></div>
+                <div class="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                    <input type="text" id="accOldUser" placeholder="Tài khoản cần đổi (VD: admin)" class="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm">
+                    <input type="text" id="accNewUser" placeholder="Tên đăng nhập mới" class="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm">
+                    <input type="text" id="accNewPass" placeholder="Mật khẩu mới" class="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm">
+                    <button onclick="updateAccount()" class="bg-teal-600 hover:bg-teal-500 text-white px-4 py-2 rounded-xl text-sm font-semibold flex items-center justify-center gap-1.5">
+                        <i class="ph ph-key"></i> Cập nhật tài khoản
+                    </button>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- MODAL CHỈNH SỬA KẾT QUẢ -->
+    <div id="editModal" class="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md p-6">
+            <h3 class="text-base font-bold text-slate-800 mb-4 flex items-center gap-2">
+                <i class="ph ph-pencil-simple text-teal-600"></i> Chỉnh sửa kết quả nội kiểm
+            </h3>
+            <input type="hidden" id="editId">
+            <div class="space-y-3">
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Chỉ số</label>
+                        <input type="text" id="editTest" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Số Lô</label>
+                        <input type="text" id="editLot" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm">
+                    </div>
+                </div>
+                <div class="grid grid-cols-3 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Kết quả</label>
+                        <input type="number" step="any" id="editValue" class="w-full bg-teal-50/40 border border-teal-300 rounded-xl px-3 py-2 text-sm font-bold">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Mean</label>
+                        <input type="number" step="any" id="editMean" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">SD</label>
+                        <input type="number" step="any" id="editSD" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Người thực hiện</label>
+                    <input type="text" id="editOperator" list="staffDataList" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm">
+                </div>
+            </div>
+            <div class="flex justify-end gap-2 mt-5">
+                <button onclick="closeEditModal()" class="px-4 py-2 rounded-xl text-sm font-medium bg-slate-100 hover:bg-slate-200 text-slate-700">Hủy</button>
+                <button onclick="saveEditResult()" class="px-4 py-2 rounded-xl text-sm font-semibold bg-teal-600 hover:bg-teal-500 text-white">Lưu thay đổi</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- DỮ LIỆU MẶC ĐỊNH ---
+        const DEFAULT_DATA = {
+            iqc_machines: JSON.stringify(['AU480', 'Cobas c311']),
+            iqc_staff: JSON.stringify([
+                'Cn. Trần Thị Cẩm Vân',
+                'Cn. Bùi Thị Mỹ Phương',
+                'Cn. Đặng Quang Phương',
+                'Cn. Trương Quang Thi',
+                'Cn. Lê Thị Ngọc Ánh',
+                'Cn. Trương Thị Như Quỳnh'
+            ]),
+            iqc_accounts: JSON.stringify([
+                { user: 'admin', pass: 'iqc2026', role: 'Quản trị viên' },
+                { user: 'qlcl', pass: '123456', role: 'QLCL' }
+            ]),
+            iqc_cfg_AU480: JSON.stringify([
+                { id: 'GLU-N', lot: '2630201', mean: 5.5, sd: 0.25 },
+                { id: 'GLU-H', lot: '2630202', mean: 15.2, sd: 0.6 },
+                { id: 'CRE-N', lot: '2630201', mean: 88, sd: 4.5 },
+                { id: 'CRE-H', lot: '2630202', mean: 355, sd: 30 }
+            ]),
+            iqc_res_AU480: JSON.stringify([
+                { id: 'r1', date: '2026-12-16', time: '07:30', run: 1, test: 'GLU-N', lot: '2630201', value: 5.45, mean: 5.5, sd: 0.25, operator: 'Cn. Trần Thị Cẩm Vân' },
+                { id: 'r2', date: '2026-12-17', time: '07:35', run: 1, test: 'GLU-N', lot: '2630201', value: 5.62, mean: 5.5, sd: 0.25, operator: 'Cn. Bùi Thị Mỹ Phương' },
+                { id: 'r3', date: '2026-12-18', time: '07:40', run: 1, test: 'GLU-N', lot: '2630201', value: 6.08, mean: 5.5, sd: 0.25, operator: 'Cn. Đặng Quang Phương' },
+                { id: 'r4', date: '2026-12-19', time: '07:25', run: 1, test: 'GLU-N', lot: '2630201', value: 5.38, mean: 5.5, sd: 0.25, operator: 'Cn. Trương Quang Thi' },
+                { id: 'r5', date: '2026-12-20', time: '07:30', run: 1, test: 'GLU-N', lot: '2630201', value: 6.32, mean: 5.5, sd: 0.25, operator: 'Cn. Lê Thị Ngọc Ánh' },
+                { id: 'r6', date: '2026-12-21', time: '07:32', run: 1, test: 'GLU-N', lot: '2630201', value: 5.52, mean: 5.5, sd: 0.25, operator: 'Cn. Trương Thị Như Quỳnh' },
+                { id: 'r7', date: '2026-12-21', time: '07:45', run: 1, test: 'CRE-N', lot: '2630201', value: 89.5, mean: 88, sd: 4.5, operator: 'Cn. Trần Thị Cẩm Vân' }
+            ]),
+            iqc_capa_AU480: JSON.stringify({})
+        };
+
+        let appStore = {};
+        let currentMachine = 'AU480';
+        let ljChartInstance = null;
+        let cloudSyncTimer = null;
+
+        // --- KHỞI TẠO ---
+        window.onload = function() {
+            const isLoggedIn = localStorage.getItem('iqc_auth_logged_in') === 'true';
+            const loginOverlay = document.getElementById('loginOverlay');
+            if (loginOverlay) {
+                if (isLoggedIn) loginOverlay.classList.add('hidden');
+                else loginOverlay.classList.remove('hidden');
+            }
+
+            const saved = localStorage.getItem('iqc_manager_db');
+            if (saved) {
+                try {
+                    appStore = JSON.parse(saved);
+                    const hasAnyResults = Object.keys(appStore).some(k => {
+                        if (!k.startsWith('iqc_res_') && !k.startsWith('iqc3_res_')) return false;
+                        try { return JSON.parse(appStore[k]).length > 0; } catch { return false; }
+                    });
+                    if (!hasAnyResults) {
+                        appStore = { ...DEFAULT_DATA };
+                    }
+                } catch {
+                    appStore = { ...DEFAULT_DATA };
+                }
+            } else {
+                appStore = { ...DEFAULT_DATA };
+            }
+
+            const now = new Date();
+            document.getElementById('entryDate').value = now.toISOString().split('T')[0];
+            document.getElementById('entryTime').value = now.toTimeString().slice(0, 5);
+
+            const cloudUrl = localStorage.getItem('iqc_cloud_url') || '';
+            const cloudInput = document.getElementById('cloudSyncUrl');
+            if (cloudInput) cloudInput.value = cloudUrl;
+            updateCloudStatusBadge(cloudUrl ? 'ready' : 'off');
+
+            discoverMachines();
+            renderAll();
+
+            if (cloudUrl) {
+                pullFromGoogleSheets(true);
+            }
+        };
+
+        // --- ĐĂNG NHẬP & QUẢN LÝ TÀI KHOẢN ---
+        function getAccounts() {
+            try { return JSON.parse(appStore.iqc_accounts || DEFAULT_DATA.iqc_accounts); } catch { return JSON.parse(DEFAULT_DATA.iqc_accounts); }
+        }
+
+        function handleLogin(e) {
+            e.preventDefault();
+            const u = document.getElementById('loginUser').value.trim();
+            const p = document.getElementById('loginPass').value;
+            const acc = getAccounts().find(a => a.user === u && a.pass === p);
+            const errEl = document.getElementById('loginError');
+            if (acc) {
+                localStorage.setItem('iqc_auth_logged_in', 'true');
+                localStorage.setItem('iqc_auth_user', u);
+                document.getElementById('loginOverlay').classList.add('hidden');
+                errEl.classList.add('hidden');
+                showToast(`Xin chào, ${u}!`, 'success');
+            } else {
+                errEl.textContent = 'Tên đăng nhập hoặc mật khẩu không chính xác!';
+                errEl.classList.remove('hidden');
+            }
+        }
+
+        function handleLogout() {
+            localStorage.removeItem('iqc_auth_logged_in');
+            document.getElementById('loginOverlay').classList.remove('hidden');
+            showToast('Đã đăng xuất!', 'success');
+        }
+
+        function renderAccounts() {
+            const list = getAccounts();
+            const container = document.getElementById('accountList');
+            container.innerHTML = list.map(a => `
+                <button type="button" onclick="selectAccountToEdit('${a.user}')" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-teal-50 text-slate-700 border border-slate-200 flex items-center gap-1.5">
+                    <i class="ph ph-user-circle text-teal-600"></i> ${a.user} <span class="text-slate-400">(${a.role || 'User'})</span>
+                </button>
+            `).join('');
+        }
+
+        function selectAccountToEdit(user) {
+            document.getElementById('accOldUser').value = user;
+            document.getElementById('accNewUser').value = user;
+            document.getElementById('accNewPass').value = '';
+        }
+
+        function updateAccount() {
+            const oldU = document.getElementById('accOldUser').value.trim();
+            const newU = document.getElementById('accNewUser').value.trim();
+            const newP = document.getElementById('accNewPass').value;
+            if (!oldU || !newU || !newP) return showToast('Vui lòng nhập đầy đủ thông tin tài khoản!', 'warn');
+            const list = getAccounts();
+            const idx = list.findIndex(a => a.user === oldU);
+            if (idx === -1) return showToast('Không tìm thấy tài khoản cần đổi!', 'error');
+            list[idx].user = newU;
+            list[idx].pass = newP;
+            appStore.iqc_accounts = JSON.stringify(list);
+            if (localStorage.getItem('iqc_auth_user') === oldU) localStorage.setItem('iqc_auth_user', newU);
+            saveToLocalStorage();
+            renderAccounts();
+            showToast('Đã cập nhật tài khoản đăng nhập!', 'success');
+        }
+
+        // --- LƯU DỮ LIỆU & ĐỒNG BỘ GOOGLE SHEETS ---
+        function updateCloudStatusBadge(state, text) {
+            const badge = document.getElementById('cloudStatusBadge');
+            if (!badge) return;
+            if (state === 'syncing') {
+                badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200 w-fit';
+                badge.innerHTML = `<i class="ph ph-arrows-clockwise animate-spin"></i> ${text || 'Đang đồng bộ...'}`;
+            } else if (state === 'ok') {
+                badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 w-fit';
+                badge.innerHTML = `<i class="ph ph-cloud-check"></i> ${text || 'Đã đồng bộ'}`;
+            } else if (state === 'err') {
+                badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-rose-50 text-rose-700 border border-rose-200 w-fit';
+                badge.innerHTML = `<i class="ph ph-warning-circle"></i> ${text || 'Lỗi đồng bộ'}`;
+            } else if (state === 'ready') {
+                badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-teal-50 text-teal-700 border border-teal-200 w-fit';
+                badge.innerHTML = `<i class="ph ph-cloud"></i> Sẵn sàng đồng bộ`;
+            } else {
+                badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600 border border-slate-200 w-fit';
+                badge.innerHTML = `<i class="ph ph-cloud-slash"></i> Chưa kết nối`;
+            }
+        }
+
+        function saveCloudSyncUrl() {
+            const url = (document.getElementById('cloudSyncUrl').value || '').trim();
+            if (!url) {
+                localStorage.removeItem('iqc_cloud_url');
+                updateCloudStatusBadge('off');
+                showToast('Đã ngắt kết nối Google Sheets!', 'warn');
+                return;
+            }
+            if (!url.startsWith('https://script.google.com/')) {
+                showToast('URL không hợp lệ! Phải bắt đầu bằng https://script.google.com/', 'error');
+                return;
+            }
+            localStorage.setItem('iqc_cloud_url', url);
+            updateCloudStatusBadge('ready');
+            showToast('Đã lưu URL Google Sheets! Đang tải dữ liệu...', 'success');
+            pullFromGoogleSheets(false);
+        }
+
+        async function pushToGoogleSheets(silent = true) {
+            const url = (localStorage.getItem('iqc_cloud_url') || '').trim();
+            if (!url) {
+                if (!silent) showToast('Vui lòng nhập và lưu URL Google Sheets trước!', 'warn');
+                return;
+            }
+            updateCloudStatusBadge('syncing', 'Đang lưu lên Sheets...');
+            try {
+                await fetch(url, {
+                    method: 'POST',
+                    mode: 'no-cors',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify({ data: appStore })
+                });
+                const timeStr = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+                updateCloudStatusBadge('ok', `Đã lưu lúc ${timeStr}`);
+                if (!silent) showToast('Đã đẩy toàn bộ dữ liệu lên Google Sheets!', 'success');
+            } catch (err) {
+                console.error(err);
+                updateCloudStatusBadge('err', 'Lỗi đẩy dữ liệu');
+                if (!silent) showToast('Không thể kết nối Google Sheets!', 'error');
+            }
+        }
+
+        async function pullFromGoogleSheets(silent = true) {
+            const url = (localStorage.getItem('iqc_cloud_url') || '').trim();
+            if (!url) {
+                if (!silent) showToast('Vui lòng nhập và lưu URL Google Sheets trước!', 'warn');
+                return;
+            }
+            updateCloudStatusBadge('syncing', 'Đang tải từ Sheets...');
+            try {
+                const res = await fetch(url, { method: 'GET' });
+                const json = await res.json();
+                if (json && json.status === 'ok' && json.data && Object.keys(json.data).length > 0) {
+                    appStore = json.data;
+                    localStorage.setItem('iqc_manager_db', JSON.stringify(appStore));
+                    discoverMachines();
+                    renderAll();
+                    const timeStr = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+                    updateCloudStatusBadge('ok', `Đã tải lúc ${timeStr}`);
+                    if (!silent) showToast('Đã tải dữ liệu mới nhất từ Google Sheets!', 'success');
+                } else {
+                    updateCloudStatusBadge('ready', 'Sheets đang trống');
+                    if (!silent) showToast('Google Sheets chưa có dữ liệu. Nhấn "Đẩy lên" để lưu lần đầu!', 'warn');
+                }
+            } catch (err) {
+                console.error(err);
+                updateCloudStatusBadge('err', 'Lỗi tải dữ liệu');
+                if (!silent) showToast('Không thể tải dữ liệu từ Google Sheets!', 'error');
+            }
+        }
+
+        function saveToLocalStorage() {
+            try {
+                localStorage.setItem('iqc_manager_db', JSON.stringify(appStore));
+            } catch (err) {
+                console.error('Lỗi lưu localStorage:', err);
+            }
+            if (localStorage.getItem('iqc_cloud_url')) {
+                if (cloudSyncTimer) clearTimeout(cloudSyncTimer);
+                cloudSyncTimer = setTimeout(() => pushToGoogleSheets(true), 1500);
+            }
+        }
+
+        function showToast(msg, type = 'success') {
+            const toast = document.getElementById('toast');
+            const inner = document.getElementById('toastInner');
+            const icon = document.getElementById('toastIcon');
+            document.getElementById('toastMsg').textContent = msg;
+            if (type === 'error') {
+                inner.className = 'flex items-center gap-2.5 px-4 py-3 rounded-2xl shadow-lg text-sm font-medium bg-rose-600 text-white';
+                icon.className = 'ph ph-x-circle text-lg';
+            } else if (type === 'warn') {
+                inner.className = 'flex items-center gap-2.5 px-4 py-3 rounded-2xl shadow-lg text-sm font-medium bg-amber-500 text-white';
+                icon.className = 'ph ph-warning text-lg';
+            } else {
+                inner.className = 'flex items-center gap-2.5 px-4 py-3 rounded-2xl shadow-lg text-sm font-medium bg-teal-700 text-white';
+                icon.className = 'ph ph-check-circle text-lg';
+            }
+            toast.classList.remove('hidden');
+            clearTimeout(window._toastTimer);
+            window._toastTimer = setTimeout(() => toast.classList.add('hidden'), 3000);
+        }
+
+        // --- TIỆN ÍCH CHUYỂN TAB & THIẾT BỊ ---
+        function switchTab(tab) {
+            ['dashboard', 'entry', 'capa', 'config'].forEach(t => {
+                document.getElementById(`view-${t}`).classList.toggle('hidden', t !== tab);
+                const btn = document.getElementById(`tab-${t}`);
+                if (t === tab) {
+                    btn.className = 'tab-btn tab-active px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-1.5 whitespace-nowrap transition';
+                } else {
+                    btn.className = 'tab-btn bg-slate-100 text-slate-600 hover:bg-slate-200 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-1.5 whitespace-nowrap transition';
+                }
+            });
+            if (tab === 'dashboard') renderChart();
+            if (tab === 'capa') renderCapa();
+        }
+
+        function getMachines() {
+            try { return JSON.parse(appStore.iqc_machines || '["AU480"]'); } catch { return ['AU480']; }
+        }
+
+        function discoverMachines() {
+            const list = getMachines();
+            if (!list.includes(currentMachine)) currentMachine = list[0] || 'AU480';
+            const sel = document.getElementById('globalMachineSelect');
+            sel.innerHTML = list.map(m => `<option value="${m}" ${m === currentMachine ? 'selected' : ''}>${m}</option>`).join('');
+            renderMachineTags();
+        }
+
+        function changeMachine() {
+            currentMachine = document.getElementById('globalMachineSelect').value;
+            renderAll();
+        }
+
+        function addMachine() {
+            const name = document.getElementById('newMachineInput').value.trim();
+            if (!name) return;
+            const list = getMachines();
+            if (!list.includes(name)) list.push(name);
+            appStore.iqc_machines = JSON.stringify(list);
+            document.getElementById('newMachineInput').value = '';
+            saveToLocalStorage();
+            discoverMachines();
+            showToast(`Đã thêm thiết bị ${name}!`);
+        }
+
+        function deleteMachine(name) {
+            let list = getMachines();
+            if (list.length <= 1) return showToast('Phải giữ lại ít nhất 1 thiết bị!', 'warn');
+            list = list.filter(m => m !== name);
+            appStore.iqc_machines = JSON.stringify(list);
+            saveToLocalStorage();
+            discoverMachines();
+            renderAll();
+        }
+
+        function renderMachineTags() {
+            const list = getMachines();
+            document.getElementById('machineTags').innerHTML = list.map(m => `
+                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-teal-50 text-teal-700 border border-teal-200">
+                    <i class="ph ph-desktop"></i> ${m}
+                    <button onclick="deleteMachine('${m}')" class="hover:text-rose-600"><i class="ph ph-x-circle"></i></button>
+                </span>
+            `).join('');
+        }
+
+        // --- NHÂN SỰ & CẤU HÌNH CHỈ SỐ ---
+        function getStaff() {
+            try { return JSON.parse(appStore.iqc_staff || '[]'); } catch { return []; }
+        }
+
+        function addStaff() {
+            const name = document.getElementById('newStaffInput').value.trim();
+            if (!name) return;
+            const list = getStaff();
+            if (!list.includes(name)) list.push(name);
+            appStore.iqc_staff = JSON.stringify(list);
+            document.getElementById('newStaffInput').value = '';
+            saveToLocalStorage();
+            renderStaff();
+            showToast(`Đã thêm nhân sự ${name}!`);
+        }
+
+        function deleteStaff(name) {
+            const list = getStaff().filter(s => s !== name);
+            appStore.iqc_staff = JSON.stringify(list);
+            saveToLocalStorage();
+            renderStaff();
+        }
+
+        function renderStaff() {
+            const list = getStaff();
+            document.getElementById('staffTags').innerHTML = list.map(s => `
+                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-cyan-50 text-cyan-800 border border-cyan-200">
+                    <i class="ph ph-user"></i> ${s}
+                    <button onclick="deleteStaff('${s.replace(/'/g, "\\'")}')" class="hover:text-rose-600"><i class="ph ph-x-circle"></i></button>
+                </span>
+            `).join('');
+            document.getElementById('staffDataList').innerHTML = list.map(s => `<option value="${s}"></option>`).join('');
+        }
+
+        function getConfigs() {
+            try { return JSON.parse(appStore[`iqc_cfg_${currentMachine}`] || '[]'); } catch { return []; }
+        }
+
+        function saveTestConfig() {
+            const id = document.getElementById('cfgId').value.trim().toUpperCase();
+            const lot = document.getElementById('cfgLot').value.trim();
+            const mean = parseFloat(document.getElementById('cfgMean').value);
+            const sd = parseFloat(document.getElementById('cfgSD').value);
+            if (!id || !lot || isNaN(mean) || isNaN(sd) || sd <= 0) return showToast('Vui lòng nhập đầy đủ và hợp lệ (SD > 0)!', 'warn');
+            const list = getConfigs();
+            const idx = list.findIndex(c => c.id === id);
+            if (idx >= 0) list[idx] = { id, lot, mean, sd };
+            else list.push({ id, lot, mean, sd });
+            appStore[`iqc_cfg_${currentMachine}`] = JSON.stringify(list);
+            saveToLocalStorage();
+            renderAll();
+            showToast(`Đã lưu cấu hình chỉ số ${id}!`);
+        }
+
+        function editConfig(id) {
+            const cfg = getConfigs().find(c => c.id === id);
+            if (!cfg) return;
+            document.getElementById('cfgId').value = cfg.id;
+            document.getElementById('cfgLot').value = cfg.lot;
+            document.getElementById('cfgMean').value = cfg.mean;
+            document.getElementById('cfgSD').value = cfg.sd;
+        }
+
+        function deleteConfig(id) {
+            const list = getConfigs().filter(c => c.id !== id);
+            appStore[`iqc_cfg_${currentMachine}`] = JSON.stringify(list);
+            saveToLocalStorage();
+            renderAll();
+            showToast(`Đã xóa cấu hình ${id}!`);
+        }
+
+        function renderConfigTable() {
+            const list = getConfigs();
+            document.getElementById('configTableBody').innerHTML = list.map(c => {
+                const cv = ((c.sd / c.mean) * 100).toFixed(2);
+                const low = (c.mean - 2 * c.sd).toFixed(2);
+                const high = (c.mean + 2 * c.sd).toFixed(2);
+                return `
+                    <tr class="hover:bg-slate-50">
+                        <td class="py-2.5 px-3 font-bold text-slate-800">${c.id}</td>
+                        <td class="py-2.5 px-3 text-slate-600">${c.lot}</td>
+                        <td class="py-2.5 px-3 text-right">${c.mean}</td>
+                        <td class="py-2.5 px-3 text-right">${c.sd}</td>
+                        <td class="py-2.5 px-3 text-right">${cv}%</td>
+                        <td class="py-2.5 px-3 text-center text-slate-600">${low} – ${high}</td>
+                        <td class="py-2.5 px-3 text-center">
+                            <button onclick="editConfig('${c.id}')" class="text-teal-600 hover:text-teal-800 p-1" title="Sửa"><i class="ph ph-pencil-simple text-base"></i></button>
+                            <button onclick="deleteConfig('${c.id}')" class="text-rose-500 hover:text-rose-700 p-1" title="Xóa"><i class="ph ph-trash text-base"></i></button>
+                        </td>
+                    </tr>
+                `;
+            }).join('') || `<tr><td colspan="7" class="text-center py-6 text-slate-400">Chưa có cấu hình chỉ số nào.</td></tr>`;
+
+            document.getElementById('testConfigList').innerHTML = list.map(c => `<option value="${c.id}">${c.lot} (Mean: ${c.mean}, SD: ${c.sd})</option>`).join('');
+        }
+
+        function autoFillConfigForEntry() {
+            const id = document.getElementById('entryTest').value.trim().toUpperCase();
+            const cfg = getConfigs().find(c => c.id === id);
+            if (cfg) {
+                document.getElementById('entryLot').value = cfg.lot;
+                document.getElementById('entryMean').value = cfg.mean;
+                document.getElementById('entrySD').value = cfg.sd;
+            }
+        }
+
+        // --- KẾT QUẢ QC & ĐÁNH GIÁ WESTGARD ---
+        function getResults() {
+            try { return JSON.parse(appStore[`iqc_res_${currentMachine}`] || '[]'); } catch { return []; }
+        }
+
+        function calcZ(r) {
+            return r.sd > 0 ? (r.value - r.mean) / r.sd : 0;
+        }
+
+        function evaluateStatus(r) {
+            const z = Math.abs(calcZ(r));
+            if (z >= 3) return { code: 'fail', label: 'Vi phạm (1-3s)', cls: 'bg-rose-50 text-rose-700 border-rose-200' };
+            if (z >= 2) return { code: 'warn', label: 'Cảnh báo (1-2s)', cls: 'bg-amber-50 text-amber-700 border-amber-200' };
+            return { code: 'pass', label: 'Đạt', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' };
+        }
+
+        function submitQCResult(e) {
+            e.preventDefault();
+            const list = getResults();
+            const item = {
+                id: 'r_' + Date.now(),
+                date: document.getElementById('entryDate').value,
+                time: document.getElementById('entryTime').value,
+                run: 1,
+                test: document.getElementById('entryTest').value.trim().toUpperCase(),
+                lot: document.getElementById('entryLot').value.trim(),
+                value: parseFloat(document.getElementById('entryValue').value),
+                mean: parseFloat(document.getElementById('entryMean').value),
+                sd: parseFloat(document.getElementById('entrySD').value),
+                operator: document.getElementById('entryOperator').value.trim()
+            };
+            list.push(item);
+            appStore[`iqc_res_${currentMachine}`] = JSON.stringify(list);
+            saveToLocalStorage();
+            document.getElementById('entryValue').value = '';
+            renderAll();
+            showToast(`Đã lưu kết quả ${item.test}!`);
+        }
+
+        function openEditModal(id) {
+            const r = getResults().find(x => x.id === id);
+            if (!r) return;
+            document.getElementById('editId').value = r.id;
+            document.getElementById('editTest').value = r.test;
+            document.getElementById('editLot').value = r.lot;
+            document.getElementById('editValue').value = r.value;
+            document.getElementById('editMean').value = r.mean;
+            document.getElementById('editSD').value = r.sd;
+            document.getElementById('editOperator').value = r.operator;
+            const modal = document.getElementById('editModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeEditModal() {
+            const modal = document.getElementById('editModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function saveEditResult() {
+            const id = document.getElementById('editId').value;
+            const list = getResults();
+            const idx = list.findIndex(x => x.id === id);
+            if (idx === -1) return;
+            list[idx].test = document.getElementById('editTest').value.trim().toUpperCase();
+            list[idx].lot = document.getElementById('editLot').value.trim();
+            list[idx].value = parseFloat(document.getElementById('editValue').value);
+            list[idx].mean = parseFloat(document.getElementById('editMean').value);
+            list[idx].sd = parseFloat(document.getElementById('editSD').value);
+            list[idx].operator = document.getElementById('editOperator').value.trim();
+            appStore[`iqc_res_${currentMachine}`] = JSON.stringify(list);
+            saveToLocalStorage();
+            closeEditModal();
+            renderAll();
+            showToast('Đã cập nhật kết quả!');
+        }
+
+        function deleteResult(id) {
+            const list = getResults().filter(x => x.id !== id);
+            appStore[`iqc_res_${currentMachine}`] = JSON.stringify(list);
+            saveToLocalStorage();
+            renderAll();
+            showToast('Đã xóa kết quả!');
+        }
+
+        // --- HIỂN THỊ TỔNG QUAN, BẢNG & BIỂU ĐỒ ---
+        function renderAll() {
+            renderStaff();
+            renderConfigTable();
+            renderAccounts();
+            syncTestDropdown();
+            renderStatsAndTable();
+            renderChart();
+            renderCapa();
+        }
+
+        function syncTestDropdown() {
+            const cfgIds = getConfigs().map(c => c.id);
+            const resIds = getResults().map(r => r.test);
+            const allIds = [...new Set([...cfgIds, ...resIds])];
+            const groups = [...new Set(allIds.map(id => getBaseTestName(id)))];
+            const sel = document.getElementById('chartTestSelect');
+            const prev = sel.value;
+            sel.innerHTML = groups.map(g => `<option value="${g}">${g}</option>`).join('');
+            if (groups.includes(prev)) sel.value = prev;
+        }
+
+        function getBaseTestName(id) {
+            return String(id || '').replace(/[-_ ]?(L|N|H|LOW|NORMAL|HIGH|1|2|3)$/i, '').trim() || id;
+        }
+
+        function getLevelKey(id) {
+            const m = String(id || '').match(/[-_ ]?(L|N|H)$/i);
+            return m ? m[1].toUpperCase() : 'N';
+        }
+
+        function getFilteredTableResults() {
+            const q = (document.getElementById('tableSearch').value || '').toLowerCase();
+            const st = document.getElementById('tableStatusFilter').value;
+            const fromD = document.getElementById('tableFromDate').value;
+            const toD = document.getElementById('tableToDate').value;
+            return getResults().filter(r => {
+                const ev = evaluateStatus(r);
+                if (st !== 'all' && ev.code !== st) return false;
+                if (fromD && r.date < fromD) return false;
+                if (toD && r.date > toD) return false;
+                if (q && !`${r.test} ${r.lot} ${r.operator}`.toLowerCase().includes(q)) return false;
+                return true;
+            }).sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
+        }
+
+        function renderStatsAndTable() {
+            const all = getResults();
+            let pass = 0, warn = 0, fail = 0;
+            all.forEach(r => {
+                const c = evaluateStatus(r).code;
+                if (c === 'pass') pass++;
+                else if (c === 'warn') warn++;
+                else fail++;
+            });
+            document.getElementById('statTotal').textContent = all.length;
+            document.getElementById('statPass').textContent = pass;
+            document.getElementById('statWarn').textContent = warn;
+            document.getElementById('statFail').textContent = fail;
+            renderTable();
+        }
+
+        function renderTable() {
+            const rows = getFilteredTableResults();
+            const tbody = document.getElementById('resultsTableBody');
+            if (rows.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="10" class="text-center py-8 text-slate-400">Không tìm thấy kết quả nội kiểm nào.</td></tr>`;
+                return;
+            }
+            tbody.innerHTML = rows.map(r => {
+                const z = calcZ(r);
+                const ev = evaluateStatus(r);
+                return `
+                    <tr class="hover:bg-slate-50 transition">
+                        <td class="py-2.5 px-3 whitespace-nowrap">${r.date} <span class="text-slate-400">${r.time}</span></td>
+                        <td class="py-2.5 px-2 text-center">${r.run || 1}</td>
+                        <td class="py-2.5 px-3 font-bold text-slate-800">${r.test}</td>
+                        <td class="py-2.5 px-3 text-slate-600">${r.lot}</td>
+                        <td class="py-2.5 px-3 text-right font-bold text-teal-700">${r.value}</td>
+                        <td class="py-2.5 px-3 text-center text-slate-500">${r.mean} ± ${r.sd}</td>
+                        <td class="py-2.5 px-3 text-center font-semibold ${Math.abs(z) >= 3 ? 'text-rose-600' : Math.abs(z) >= 2 ? 'text-amber-600' : 'text-emerald-600'}">${z.toFixed(2)}</td>
+                        <td class="py-2.5 px-3 text-center"><span class="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${ev.cls}">${ev.label}</span></td>
+                        <td class="py-2.5 px-3 text-slate-600">${r.operator}</td>
+                        <td class="py-2.5 px-3 text-center whitespace-nowrap">
+                            <button onclick="openEditModal('${r.id}')" class="text-teal-600 hover:text-teal-800 p-1" title="Sửa"><i class="ph ph-pencil-simple text-base"></i></button>
+                            <button onclick="deleteResult('${r.id}')" class="text-rose-500 hover:text-rose-700 p-1" title="Xóa"><i class="ph ph-trash text-base"></i></button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        function clearTableDates() {
+            document.getElementById('tableFromDate').value = '';
+            document.getElementById('tableToDate').value = '';
+            renderTable();
+        }
+
+        function clearChartDates() {
+            document.getElementById('chartFromDate').value = '';
+            document.getElementById('chartToDate').value = '';
+            renderChart();
+        }
+
+        function renderChart() {
+            const groupName = document.getElementById('chartTestSelect').value;
+            const fromD = document.getElementById('chartFromDate').value;
+            const toD = document.getElementById('chartToDate').value;
+
+            const groupConfigs = getConfigs().filter(c => getBaseTestName(c.id) === groupName);
+            const rawData = getResults().filter(r => {
+                if (getBaseTestName(r.test) !== groupName) return false;
+                if (fromD && r.date < fromD) return false;
+                if (toD && r.date > toD) return false;
+                return true;
+            }).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+
+            const infoEl = document.getElementById('chartInfo');
+            if (groupConfigs.length > 0) {
+                infoEl.innerHTML = `<span class="font-bold text-teal-700">Chỉ số ${groupName}:</span> ` +
+                    groupConfigs.map(c => `<span><b>${c.id}</b> (Lô ${c.lot} | Mean: ${c.mean}, SD: ${c.sd})</span>`).join(' <span class="text-slate-300">|</span> ');
+            } else {
+                infoEl.innerHTML = `<span><b>Chỉ số:</b> ${groupName || '-'}</span><span><b>Số điểm:</b> ${rawData.length}</span>`;
+            }
+
+            // Gộp tất cả mốc thời gian chung cho các mức L, N, H
+            const timeLabels = [...new Set(rawData.map(r => r.date.slice(5) + ' ' + r.time))];
+            const testIds = [...new Set(rawData.map(r => r.test))].sort((a, b) => {
+                const order = { L: 1, N: 2, H: 3 };
+                return (order[getLevelKey(a)] || 9) - (order[getLevelKey(b)] || 9);
+            });
+
+            const levelColors = {
+                L: '#0284c7', // Xanh dương
+                N: '#0f766e', // Xanh ngọc
+                H: '#7c3aed'  // Tím
+            };
+
+            const datasets = testIds.map(tid => {
+                const lvl = getLevelKey(tid);
+                const lineColor = levelColors[lvl] || '#475569';
+                const points = timeLabels.map(lbl => {
+                    const match = rawData.find(r => r.test === tid && (r.date.slice(5) + ' ' + r.time) === lbl);
+                    return match ? Number(calcZ(match).toFixed(2)) : null;
+                });
+                const pointBg = points.map(z => {
+                    if (z === null) return lineColor;
+                    if (Math.abs(z) >= 3) return '#e11d48';
+                    if (Math.abs(z) >= 2) return '#f59e0b';
+                    return lineColor;
+                });
+                return {
+                    label: `${groupName}`,
+                    data: points,
+                    borderColor: lineColor,
+                    backgroundColor: lineColor,
+                    borderWidth: 2,
+                    pointRadius: 5,
+                    pointBackgroundColor: pointBg,
+                    spanGaps: true,
+                    tension: 0.1
+                };
+            });
+
+            const ctx = document.getElementById('ljChart').getContext('2d');
+            if (ljChartInstance) ljChartInstance.destroy();
+            ljChartInstance = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: timeLabels,
+                    datasets: datasets
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: true, position: 'top' }
+                    },
+                    scales: {
+                        y: {
+                            min: -4,
+                            max: 4,
+                            grid: {
+                                color: c => {
+                                    const v = c.tick.value;
+                                    if (v === 0) return '#0f766e';
+                                    if (Math.abs(v) === 2) return '#f59e0b';
+                                    if (Math.abs(v) === 3) return '#e11d48';
+                                    return '#e2e8f0';
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        // --- NGUYÊN NHÂN VÀ KHẮC PHỤC (CAPA) ---
+        function getCapaMap() {
+            try { return JSON.parse(appStore[`iqc_capa_${currentMachine}`] || '{}'); } catch { return {}; }
+        }
+
+        function saveCapaField(resId, field, value) {
+            const map = getCapaMap();
+            if (!map[resId]) map[resId] = {};
+            map[resId][field] = value;
+            appStore[`iqc_capa_${currentMachine}`] = JSON.stringify(map);
+            saveToLocalStorage();
+        }
+
+        function renderCapa() {
+            const issues = getResults().filter(r => evaluateStatus(r).code !== 'pass').sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
+            const map = getCapaMap();
+            const tbody = document.getElementById('capaTableBody');
+            if (issues.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="7" class="text-center py-8 text-slate-400">Không có lượt QC cảnh báo hoặc vi phạm nào.</td></tr>`;
+                return;
+            }
+            tbody.innerHTML = issues.map(r => {
+                const ev = evaluateStatus(r);
+                const z = calcZ(r).toFixed(2);
+                const c = map[r.id] || {};
+                return `
+                    <tr>
+                        <td class="py-2.5 px-3 whitespace-nowrap">${r.date} <span class="text-slate-400">${r.time}</span></td>
+                        <td class="py-2.5 px-3 font-bold">${r.test}<div class="text-[11px] font-normal text-slate-500">Lô: ${r.lot}</div></td>
+                        <td class="py-2.5 px-3 text-center font-semibold">${r.value} <span class="text-slate-500">(${z})</span></td>
+                        <td class="py-2.5 px-3 text-center"><span class="inline-block px-2 py-0.5 rounded-full text-[10px] font-semibold border ${ev.cls}">${ev.label}</span></td>
+                        <td class="py-2 px-2"><input type="text" value="${(c.cause || '').replace(/"/g, '&quot;')}" oninput="saveCapaField('${r.id}','cause',this.value)" placeholder="Nhập nguyên nhân..." class="w-full bg-slate-50 border border-slate-200 rounded-lg px-2 py-1.5 text-xs"></td>
+                        <td class="py-2 px-2"><input type="text" value="${(c.action || '').replace(/"/g, '&quot;')}" oninput="saveCapaField('${r.id}','action',this.value)" placeholder="Nhập khắc phục..." class="w-full bg-slate-50 border border-slate-200 rounded-lg px-2 py-1.5 text-xs"></td>
+                        <td class="py-2 px-2"><input type="text" list="staffDataList" value="${(c.qa || '').replace(/"/g, '&quot;')}" oninput="saveCapaField('${r.id}','qa',this.value)" placeholder="Chọn QLCL..." class="w-full bg-slate-50 border border-slate-200 rounded-lg px-2 py-1.5 text-xs"></td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        // --- XUẤT EXCEL, IN & SAO LƯU ---
+        async function exportChartPNG() {
+            try {
+                const canvas = document.getElementById('ljChart');
+                const testId = document.getElementById('chartTestSelect').value || 'QC';
+                const imgData = canvas.toDataURL('image/png');
+                const wb = new ExcelJS.Workbook();
+                const ws = wb.addWorksheet('BieuDo_LJ');
+                ws.getCell('A1').value = `BIỂU ĐỒ LEVEY-JENNINGS - ${testId} (Máy: ${currentMachine})`;
+                ws.getCell('A1').font = { bold: true, size: 14, color: { argb: 'FF0F766E' } };
+                const imageId = wb.addImage({ base64: imgData, extension: 'png' });
+                ws.addImage(imageId, { tl: { col: 0, row: 2 }, ext: { width: 760, height: 340 } });
+                const buf = await wb.xlsx.writeBuffer();
+                const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+                const a = document.createElement('a');
+                a.href = URL.createObjectURL(blob);
+                a.download = `BieuDo_LJ_${testId}_${currentMachine}.xlsx`;
+                a.click();
+                showToast('Đã xuất file Excel biểu đồ L-J!');
+            } catch (err) {
+                console.error(err);
+                showToast('Lỗi khi xuất biểu đồ Excel!', 'error');
+            }
+        }
+
+        function printChart() {
+            const canvas = document.getElementById('ljChart');
+            const testId = document.getElementById('chartTestSelect').value || '';
+            const printWin = window.open('', '_blank');
+            if (!printWin) return showToast('Trình duyệt đã chặn cửa sổ in!', 'warn');
+            printWin.document.write(`
+                <html><head><title>In biểu đồ L-J</title></head>
+                <body style="font-family:sans-serif;text-align:center;padding:24px;">
+                    <h2 style="color:#0f766e;">Biểu đồ Levey-Jennings - ${testId} (Máy: ${currentMachine})</h2>
+                    <img src="${canvas.toDataURL('image/png')}" style="max-width:100%;border:1px solid #e2e8f0;padding:8px;"/>
+                    <script>window.onload=function(){window.print();}<\/script>
+                </body></html>
+            `);
+            printWin.document.close();
+        }
+
+        function exportResultsExcel() {
+            const rows = getFilteredTableResults();
+            let html = `<table border="1" style="border-collapse:collapse;font-family:Arial,sans-serif;font-size:12px;">
+                <tr style="background:#0f766e;color:#fff;font-weight:bold;">
+                    <th>Ngày/Giờ</th><th>Chỉ số</th><th>Lô</th><th>Kết quả</th><th>Mean ± SD</th><th>Z-Score</th><th>Đánh giá</th><th>Người thực hiện</th>
+                </tr>`;
+            rows.forEach((r, i) => {
+                const ev = evaluateStatus(r);
+                const bg = ev.code === 'fail' ? '#ffe4e6' : ev.code === 'warn' ? '#fef3c7' : (i % 2 === 0 ? '#ffffff' : '#f8fafc');
+                html += `<tr style="background:${bg};">
+                    <td>${r.date} ${r.time}</td><td><b>${r.test}</b></td><td>${r.lot}</td>
+                    <td align="right"><b>${r.value}</b></td><td align="center">${r.mean} ± ${r.sd}</td>
+                    <td align="center">${calcZ(r).toFixed(2)}</td><td align="center">${ev.label}</td><td>${r.operator}</td>
+                </tr>`;
+            });
+            html += `</table>`;
+            const blob = new Blob(['\ufeff' + html], { type: 'application/vnd.ms-excel' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = `KetQua_NoiKiem_${currentMachine}.xls`;
+            a.click();
+            showToast('Đã xuất file Excel bảng kết quả!');
+        }
+
+        function printResults() { window.print(); }
+
+        function exportCapaExcel() {
+            const issues = getResults().filter(r => evaluateStatus(r).code !== 'pass');
+            const map = getCapaMap();
+            let html = `<table border="1" style="border-collapse:collapse;font-family:Arial,sans-serif;font-size:12px;">
+                <tr style="background:#be123c;color:#fff;font-weight:bold;">
+                    <th>Ngày/Giờ</th><th>Chỉ số</th><th>Lô</th><th>Kết quả (Z)</th><th>Lỗi</th><th>Nguyên nhân</th><th>Hành động khắc phục</th><th>QLCL</th>
+                </tr>`;
+            issues.forEach(r => {
+                const c = map[r.id] || {};
+                html += `<tr><td>${r.date} ${r.time}</td><td>${r.test}</td><td>${r.lot}</td><td>${r.value} (${calcZ(r).toFixed(2)})</td><td>${evaluateStatus(r).label}</td><td>${c.cause || ''}</td><td>${c.action || ''}</td><td>${c.qa || ''}</td></tr>`;
+            });
+            html += `</table>`;
+            const blob = new Blob(['\ufeff' + html], { type: 'application/vnd.ms-excel' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = `CAPA_NoiKiem_${currentMachine}.xls`;
+            a.click();
+            showToast('Đã xuất báo cáo Nguyên nhân & Khắc phục!');
+        }
+
+        function printCapa() { window.print(); }
+
+        function backupJSON() {
+            const blob = new Blob([JSON.stringify(appStore, null, 2)], { type: 'application/json' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = `SaoLuu_NoiKiem_ToanBo_${new Date().toISOString().split('T')[0]}.json`;
+            a.click();
+            showToast('Đã tải tệp sao lưu JSON!');
+        }
+
+        function restoreJSON(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(ev) {
+                try {
+                    appStore = JSON.parse(ev.target.result);
+                    saveToLocalStorage();
+                    discoverMachines();
+                    renderAll();
+                    showToast('Đã nạp dữ liệu JSON thành công!');
+                } catch {
+                    showToast('Tệp JSON không hợp lệ!', 'error');
+                }
+            };
+            reader.readAsText(file);
+        }
+
+        function copyShareLink() {
+            navigator.clipboard.writeText(window.location.href).then(() => {
+                showToast('Đã sao chép đường link ứng dụng!');
+            }).catch(() => showToast('Không thể sao chép tự động!', 'warn'));
+        }
+    </script>
+</body>
+</html>
